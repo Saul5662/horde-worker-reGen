@@ -29,6 +29,7 @@ these files, read [Architecture](../explanation/architecture.md) first.
 | Starting / replacing child processes   | `process_management/lifecycle/process_lifecycle.py` (`ProcessLifecycleManager`) |
 | Live process state                     | `process_management/lifecycle/process_map.py`, `process_info.py`   |
 | Result upload & submission             | `process_management/jobs/job_submitter.py` (`JobSubmitter`)        |
+| Live per-node progress relay           | `process_management/jobs/progress_publisher.py` (`ProgressPublisher`) |
 | Config fields & hot-reload             | `bridge_data/`, `process_management/config/runtime_config.py`, `process_management/config/bridge_data_reloader.py` |
 | Dashboard state channel                | `process_management/ipc/supervisor_channel.py`                     |
 | What runs inside a child process       | `process_management/workers/inference_process.py`, `safety_process.py`, `post_process_process.py`, `download_process.py` |

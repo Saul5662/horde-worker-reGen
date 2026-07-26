@@ -37,6 +37,7 @@ from horde_sdk.ai_horde_api.apimodels import (
     UserDetailsResponse,
     WorkerDetailItem,
 )
+from horde_sdk.ai_horde_api.endpoints import AI_HORDE_BASE_URL
 from horde_sdk.utils.image_utils import base64_str_to_bytes
 from horde_sdk.worker.dispatch.ai_horde.image.source_image import (
     job_requires_source_image_input,
@@ -70,6 +71,7 @@ from horde_worker_regen.process_management.ipc.messages import (
     HordeAnnotatorAvailabilityMessage,
     HordeImageResult,
     HordeInferenceResultMessage,
+    HordeNodeProgressMessage,
     HordeProcessState,
     HordeStageModelMixin,
     HordeStartAnnotationControlMessage,
@@ -114,6 +116,10 @@ from horde_worker_regen.process_management.jobs.image_coordinator import ImageGe
 from horde_worker_regen.process_management.jobs.job_popper import JobPopper
 from horde_worker_regen.process_management.jobs.job_submitter import JobSubmitter
 from horde_worker_regen.process_management.jobs.job_tracker import JobStage, JobTracker
+from horde_worker_regen.process_management.jobs.progress_publisher import (
+    NodeProgressEvent,
+    ProgressPublisher,
+)
 from horde_worker_regen.process_management.lifecycle.horde_process import HordeProcessType
 from horde_worker_regen.process_management.lifecycle.owned_process_registry import OwnedProcessRegistry
 from horde_worker_regen.process_management.lifecycle.process_info import HordeProcessInfo
@@ -1226,6 +1232,9 @@ class HordeWorkerProcessManager:
             in_flight_provider=self._aux_prefetch_in_flight_downloads,
         )
 
+        self._progress_publisher: ProgressPublisher | None = None
+        """Relays per-node progress to the horde; created once the shared HTTP session exists."""
+
         self._message_dispatcher = MessageDispatcher(
             process_map=self._process_map,
             horde_model_map=self._horde_model_map,
@@ -1238,6 +1247,7 @@ class HordeWorkerProcessManager:
             on_unload_vram=self.unload_models_from_vram,
             state=self._state,
             aux_hold_provider=self._aux_prefetch_coordinator.job_ids_with_live_deadlines,
+            on_node_progress=self._relay_node_progress,
         )
         # A shared child-to-parent channel that has wedged a physical read (a torn frame, a stalled writer
         # lock) is unrecoverable in place because every child inherits the same queue; the only correct
@@ -6095,6 +6105,27 @@ class HordeWorkerProcessManager:
                 supervisor.note_alive()
             await asyncio.sleep(1.0)
 
+    def _relay_node_progress(self, message: HordeNodeProgressMessage) -> None:
+        """Hand one node-progress report to the publisher, if progress reporting is on.
+
+        Called from message dispatch, so it must not await, raise, or apply backpressure; the
+        publisher's queue is bounded and drops rather than blocking.
+        """
+        publisher = self._progress_publisher
+        if publisher is None:
+            return
+        publisher.submit(
+            NodeProgressEvent(
+                job_id=message.job_id,
+                node_title=message.node_title,
+                phase=message.phase,
+                class_type=message.class_type,
+                current_step=message.current_step,
+                total_steps=message.total_steps,
+                error_summary=message.error_summary,
+            ),
+        )
+
     async def _main_loop(self) -> None:
         aiohttp_session = ClientSession(requote_redirect_url=False)
 
@@ -6109,6 +6140,15 @@ class HordeWorkerProcessManager:
 
         self._api_sessions.set_aiohttp_session(aiohttp_session)
         self._api_sessions.set_horde_client_session(horde_session)
+
+        # Live per-node progress for whoever is watching a request. Best-effort by design: it
+        # shares the worker's session, drops events rather than queueing without bound, and is
+        # never allowed to affect a job's outcome.
+        self._progress_publisher = ProgressPublisher(
+            horde_url=str(AI_HORDE_BASE_URL),
+            api_key=self.bridge_data.api_key,
+        )
+        self._progress_publisher.start(aiohttp_session)
 
         async with aiohttp_session, horde_session:  # pyrefly: ignore
             # The per-workload flows (image generation, alchemy) are launched uniformly from the flow

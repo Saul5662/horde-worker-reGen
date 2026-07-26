@@ -740,6 +740,35 @@ class HordeInferenceProcess(HordeProcess):
         except Exception as e:
             logger.error(f"Failed to release inference semaphore: {type(e).__name__} {e}")
 
+    def _forward_node_progress(self, progress_report: ProgressReport) -> bool:
+        """Forward a per-node progress report to the main process, if this is one.
+
+        Returns:
+            bool: True when the report was a node event and has been handled. Node events carry
+                no sampling-step semantics for the hang watchdog, so the caller returns early
+                rather than treating them as inference-step heartbeats.
+        """
+        node_report = getattr(progress_report, "node", None)
+        if node_report is None:
+            return False
+
+        job_id = getattr(self, "_node_progress_job_id", None)
+        if job_id is None:
+            # Progress outside a tracked generation (a warmup or a stage run); nothing the
+            # requester is waiting on, so there is nowhere to send it.
+            return True
+
+        self.send_node_progress_message(
+            job_id=job_id,
+            node_title=node_report.node_title,
+            phase=str(node_report.phase),
+            class_type=node_report.class_type,
+            current_step=node_report.current_step,
+            total_steps=node_report.total_steps,
+            error_summary=node_report.error_summary,
+        )
+        return True
+
     def progress_callback(
         self,
         progress_report: ProgressReport,
@@ -750,6 +779,12 @@ class HordeInferenceProcess(HordeProcess):
             progress_report (ProgressReport): The progress report from the HordeLib instance.
         """
         from hordelib.api import ComfyUIProgressUnit, log_free_ram
+
+        # Per-node events are requester-facing progress rather than a liveness signal, and they
+        # carry no sampling step, so they are relayed and then left out of the wedge accounting
+        # below (which keys off repeated identical sampling steps).
+        if self._forward_node_progress(progress_report):
+            return
 
         # Track non-advancing sampling progress before any early return, so the post-completion repeats
         # (the wedge signature: ComfyUI re-reporting the final step forever) are counted too. A healthy
@@ -1015,12 +1050,16 @@ class HordeInferenceProcess(HordeProcess):
 
         from hordelib.api import AUTO_PIPELINE
 
-        results = self._horde.generate(
-            conversion_result.generation_parameters,
-            pipeline=AUTO_PIPELINE,
-            progress_callback=self.progress_callback,
-            defer_vram_unload=keep_model_resident,
-        )
+        self._node_progress_job_id = str(job_info.id_)
+        try:
+            results = self._horde.generate(
+                conversion_result.generation_parameters,
+                pipeline=AUTO_PIPELINE,
+                progress_callback=self.progress_callback,
+                defer_vram_unload=keep_model_resident,
+            )
+        finally:
+            self._node_progress_job_id = None
 
         for single_result in results:
             single_result.faults = conversion_result.faults + single_result.faults

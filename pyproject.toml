@@ -170,6 +170,13 @@ conflicts = [
 ]
 
 [tool.uv.sources]
+# Custom-workflow work in progress: horde-engine and horde-sdk are consumed from local
+# editable checkouts so changes to the graph validator, the injection contract and the
+# per-node progress plumbing land in the worker env without a release round-trip. The
+# version constraints in [project.dependencies] still apply, so the forks have to stay in
+# range. Drop these two entries (and re-lock) to go back to the published wheels.
+horde_engine = { path = "../hordelib", editable = true }
+horde_sdk = { path = "../horde-sdk", editable = true }
 torch = [
     {index = "pytorch-cu126", extra = "cu126"},
     {index = "pytorch-cu130", extra = "cu130"},

@@ -7,6 +7,7 @@ nav:
     - update-the-worker.md
     - run-multiple-gpus.md
     - add-custom-models.md
+    - run-custom-workflows.md
     - run-on-amd-rocm.md
     - choose-a-pytorch-build.md
     - run-in-docker.md

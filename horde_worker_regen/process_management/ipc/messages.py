@@ -326,6 +326,27 @@ class HordeProcessHeartbeatMessage(HordeProcessMessage):
     count here so the parent can reap the wedged slot even though it is not silent."""
 
 
+class HordeNodeProgressMessage(HordeProcessMessage):
+    """Per-node execution progress, forwarded from an inference process to the main process.
+
+    Distinct from :class:`HordeProcessHeartbeatMessage`, which exists for liveness and hang
+    detection and is throttled accordingly. This carries what the *requester* is shown - which
+    node of the workflow is running - and is relayed to the horde rather than consumed locally,
+    so it must not be folded into the watchdog's signal.
+    """
+
+    job_id: str
+    """The generation this progress belongs to."""
+    node_title: str
+    """The graph's title for the node, which is how ComfyUI identifies it in a title-keyed graph."""
+    class_type: str | None = None
+    phase: str
+    """One of hordelib's NodePhase values: pending, running, executed, cached, error."""
+    current_step: int | None = None
+    total_steps: int | None = None
+    error_summary: str | None = None
+
+
 class HordeProcessStateChangeMessage(HordeProcessMessage):
     """State change messages that are sent from the child processes to the main process."""
 

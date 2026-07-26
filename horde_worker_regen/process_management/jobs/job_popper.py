@@ -1514,6 +1514,11 @@ class JobPopper:
             and server_supports_extended_controlnet()
         )
 
+        # Requester-supplied ComfyUI graphs. Off unless this worker opted in; the graph is
+        # vetted before execution (builtin nodes only, resource caps), but it is still work
+        # this operator did not author, so it is never advertised by default.
+        pop_allow_custom_workflow = bool(getattr(bridge_data, "allow_custom_workflow", False))
+
         try:
             job_pop_request = ImageGenerateJobPopRequest(
                 apikey=bridge_data.api_key,
@@ -1535,6 +1540,7 @@ class JobPopper:
                 extra_slow_worker=bridge_data.extra_slow_worker,
                 limit_max_steps=bridge_data.limit_max_steps,
                 allow_lora=pop_allow_lora,
+                allow_custom_workflow=pop_allow_custom_workflow,
                 amount=bridge_data.max_batch,
             )
 

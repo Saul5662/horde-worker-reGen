@@ -33,6 +33,7 @@ from horde_worker_regen.process_management.ipc.messages import (
     HordeInferenceResultMessage,
     HordeJobMetricsMessage,
     HordeModelStateChangeMessage,
+    HordeNodeProgressMessage,
     HordePostProcessResultMessage,
     HordeProcessHeartbeatMessage,
     HordeProcessMemoryMessage,
@@ -237,6 +238,7 @@ class MessageDispatcher:
         on_unload_vram: Callable[[HordeProcessInfo], Awaitable[None]],
         state: WorkerState,
         aux_hold_provider: Callable[[], set[GenerationID]] | None = None,
+        on_node_progress: Callable[[HordeNodeProgressMessage], None] | None = None,
     ) -> None:
         """Initialize the dispatcher with references to shared state and the message queue.
 
@@ -261,6 +263,9 @@ class MessageDispatcher:
                 intentionally holds no lane while its files download, so "pending plus every process idle" is the
                 prefetch gate working, not a wedge. A default reporting no holds keeps the detector unchanged for
                 a dispatcher wired without a coordinator.
+            on_node_progress (Callable[[HordeNodeProgressMessage], None] | None): Where per-node
+                execution progress is relayed, for the horde's live-progress stream. None drops it,
+                which is the correct behaviour for a worker not reporting progress.
         """
         self._process_map = process_map
         self._horde_model_map = horde_model_map
@@ -273,6 +278,8 @@ class MessageDispatcher:
         self._on_unload_vram = on_unload_vram
         self._state = state
         self._aux_hold_provider = aux_hold_provider if aux_hold_provider is not None else _no_aux_holds
+        self._on_node_progress = on_node_progress
+        """Where per-node progress goes, if anyone is relaying it. None simply drops it."""
         self._safety_verdicts_known_lost: set[GenerationID] = set()
         """Jobs whose safety verdict was dropped because its producing launch was retired.
 
@@ -484,6 +491,13 @@ class MessageDispatcher:
 
         if isinstance(message, HordeProcessHeartbeatMessage):
             self._handle_heartbeat(message)
+        elif isinstance(message, HordeNodeProgressMessage):
+            # Requester-facing progress: relayed onward, never used for liveness or scheduling.
+            if self._on_node_progress is not None:
+                try:
+                    self._on_node_progress(message)
+                except Exception as progress_error:  # noqa: BLE001 - progress must never break dispatch
+                    logger.trace(f"Node progress relay failed: {progress_error}")
         else:
             logger.debug(
                 f"Received {type(message).__name__} from process {message.process_id}: {message.info}",

@@ -30,6 +30,7 @@ from horde_worker_regen.process_management.ipc.messages import (
     HordeControlMessage,
     HordeHeartbeatType,
     HordeJobMetricsMessage,
+    HordeNodeProgressMessage,
     HordeProcessHeartbeatMessage,
     HordeProcessMemoryMessage,
     HordeProcessState,
@@ -458,6 +459,39 @@ class HordeProcess(abc.ABC):
 
         self._last_heartbeat_type = heartbeat_type
         self._last_heartbeat_time = time.time()
+
+    def send_node_progress_message(
+        self,
+        job_id: str,
+        node_title: str,
+        phase: str,
+        *,
+        class_type: str | None = None,
+        current_step: int | None = None,
+        total_steps: int | None = None,
+        error_summary: str | None = None,
+    ) -> None:
+        """Forward one node's execution state to the main process.
+
+        Deliberately unthrottled here, unlike heartbeats: this is requester-facing progress,
+        and the coalescing that protects the horde belongs in the publisher which talks to it,
+        not in the child that only knows about one job.
+        """
+        message = HordeNodeProgressMessage(
+            process_id=self.process_id,
+            process_launch_identifier=self.process_launch_identifier,
+            reported_os_pid=os.getpid(),
+            info="Node progress",
+            time_elapsed=None,
+            job_id=job_id,
+            node_title=node_title,
+            class_type=class_type,
+            phase=phase,
+            current_step=current_step,
+            total_steps=total_steps,
+            error_summary=error_summary,
+        )
+        self.process_message_queue.put(message)
 
     def _maybe_send_idle_heartbeat(self) -> None:
         """Emit a throttled liveness heartbeat while idle so the dashboard's heartbeat stays fresh.

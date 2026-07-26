@@ -213,6 +213,13 @@ allow_sdxl_controlnet: false
 # Note that there can be a significant delay when downloading LoRas causing GPU downtime.
 allow_lora: false
 
+# Run ComfyUI workflows supplied by the requester, instead of only the ones this worker ships.
+# Off by default: such a graph is written by whoever submitted the request. Before anything runs
+# it is restricted to nodes that ship with ComfyUI (no custom nodes at all), stripped of any
+# file or network access, and capped on nodes, steps, resolution and batch size - but it is
+# still work you did not author. See docs/how-to/run-custom-workflows.md.
+allow_custom_workflow: false
+
 # If set, this worker will use this civitai API token when downloading any resources from civitai.
 # This is required in order to provide LoRas/TIs (or other resources)
 # which are marked as requiring a civitai token to download.
