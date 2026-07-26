@@ -129,7 +129,9 @@ class ProgressPublisher:
     def _should_coalesce(self, event: NodeProgressEvent) -> bool:
         """Whether this event is close enough behind the last one to be redundant."""
         if event.phase in _UNTHROTTLED_PHASES:
-            self._last_sent_at[event.job_id] = time.monotonic()
+            # Deliberately does not touch the window. A transition is exempt from throttling,
+            # so letting it restart the clock would have it throttle the step updates instead -
+            # on a fast graph the transitions alone would starve them out entirely.
             return False
         now = time.monotonic()
         last = self._last_sent_at.get(event.job_id)
