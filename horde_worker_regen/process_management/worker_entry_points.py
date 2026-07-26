@@ -300,6 +300,7 @@ def start_inference_process(
     amd_gpu: bool = False,
     directml: int | None = None,
     vram_heavy_models: bool = False,
+    allow_custom_workflow: bool = False,
     dry_run_skip_inference: bool = False,
     dry_run_inference_delay: float = 1.0,
     gpu_sampling_lease: ClearanceLeaseProxy | None = None,
@@ -326,6 +327,9 @@ def start_inference_process(
             Defaults to False.
         directml (int | None, optional): If not None, the process will attempt to use DirectML \
             with the specified device
+        allow_custom_workflow (bool, optional): Whether this process may execute requester-supplied \
+            ComfyUI graphs. Mirrors the operator's bridge-data opt-in; hordelib refuses such graphs \
+            unless it is set, independently of whether the horde dispatched one. Defaults to False.
         vram_heavy_models (bool, optional): If true, the process will attempt to reserve more VRAM. Defaults to False.
         dry_run_skip_inference (bool, optional): If true, skip real inference and return a dummy image.
             Defaults to False.
@@ -429,6 +433,7 @@ def start_inference_process(
                         force_normal_vram_mode=False,
                         models_not_to_force_load=models_not_to_force_load,
                         extra_comfyui_args=extra_comfyui_args,
+                        allow_custom_workflows=allow_custom_workflow,
                     )
             else:
                 logger.info(f"Dry-run mode: skipping hordelib initialisation for process {process_id}")

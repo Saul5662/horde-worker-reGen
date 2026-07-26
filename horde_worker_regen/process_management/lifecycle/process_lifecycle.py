@@ -2154,6 +2154,9 @@ class ProcessLifecycleManager:
                 "amd_gpu": self._amd_gpu,
                 "directml": directml_index,
                 "vram_heavy_models": vram_heavy_models,
+                # hordelib refuses requester-supplied graphs unless the process it runs in was
+                # told the operator opted in; the pop-side flag alone is not enough, by design.
+                "allow_custom_workflow": bridge_data.allow_custom_workflow,
                 "dry_run_skip_inference": bridge_data.dry_run_skip_inference,
                 "dry_run_inference_delay": bridge_data.dry_run_inference_delay,
                 "gpu_sampling_lease": gpu_sampling_lease,
